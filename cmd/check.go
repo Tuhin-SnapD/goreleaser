@@ -8,6 +8,8 @@ import (
 
 	"github.com/caarlos0/log"
 	"github.com/goreleaser/goreleaser/v2/internal/gerrors"
+	"github.com/goreleaser/goreleaser/v2/internal/pipe/archive"
+	"github.com/goreleaser/goreleaser/v2/internal/pipe/checksums"
 	"github.com/goreleaser/goreleaser/v2/internal/pipe/defaults"
 	"github.com/goreleaser/goreleaser/v2/pkg/context"
 	"github.com/spf13/cobra"
@@ -58,6 +60,11 @@ func newCheckCmd() *checkCmd {
 				if err := (defaults.Pipe{}).Run(ctx); err != nil {
 					exit = 1
 					log.WithError(fmt.Errorf("configuration is invalid: %w", err)).Error(path)
+				} else if err := validateEnums(ctx); err != nil {
+					// These are fatal only when the pipes that read them run, so
+					// they belong in check rather than in the shared defaults.
+					exit = 1
+					log.WithError(fmt.Errorf("configuration is invalid: %w", err)).Error(path)
 				}
 
 				if ctx.Deprecated {
@@ -101,4 +108,13 @@ func newCheckCmd() *checkCmd {
 
 	root.cmd = cmd
 	return root
+}
+
+// validateEnums checks the values that are only meaningful to the pipe that
+// consumes them, after the defaults have normalised the configuration.
+func validateEnums(ctx *context.Context) error {
+	if err := archive.Validate(ctx.Config); err != nil {
+		return err
+	}
+	return checksums.Validate(ctx.Config.Checksum)
 }

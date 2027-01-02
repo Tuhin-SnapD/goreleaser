@@ -17,6 +17,7 @@ import (
 	"github.com/goreleaser/goreleaser/v2/internal/extrafiles"
 	"github.com/goreleaser/goreleaser/v2/internal/semerrgroup"
 	"github.com/goreleaser/goreleaser/v2/internal/tmpl"
+	"github.com/goreleaser/goreleaser/v2/pkg/config"
 	"github.com/goreleaser/goreleaser/v2/pkg/context"
 )
 
@@ -37,17 +38,25 @@ func (Pipe) Default(ctx *context.Context) error {
 	if cs.Algorithm == "" {
 		cs.Algorithm = "sha256"
 	}
-	// The pipe is skipped when checksums are disabled, and a disabled pipe
-	// never reads the algorithm, so a stale value there must not fail.
-	if !cs.Disable && !artifact.ValidChecksumAlgorithm(cs.Algorithm) {
-		return fmt.Errorf("invalid checksum algorithm: %s", cs.Algorithm)
-	}
 	if cs.NameTemplate == "" {
 		if cs.Split {
 			cs.NameTemplate = "{{ .ArtifactName }}.{{ .Algorithm }}"
 		} else {
 			cs.NameTemplate = "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
 		}
+	}
+	return nil
+}
+
+// Validate reports a checksum algorithm the pipe cannot calculate. It is
+// meant for `goreleaser check`: the algorithm only matters when the pipe runs,
+// so a release that disables checksums must not fail on it.
+func Validate(cfg config.Checksum) error {
+	if cfg.Disable {
+		return nil
+	}
+	if !artifact.ValidChecksumAlgorithm(cfg.Algorithm) {
+		return fmt.Errorf("invalid checksum algorithm: %s", cfg.Algorithm)
 	}
 	return nil
 }

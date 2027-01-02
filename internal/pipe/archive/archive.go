@@ -74,25 +74,6 @@ func (Pipe) Default(ctx *context.Context) error {
 				over.Formats = append(over.Formats, over.Format)
 			}
 		}
-		for _, format := range archive.Formats {
-			if !validFormat(format, archive.Meta) {
-				if archive.Meta {
-					return fmt.Errorf("invalid archive format for meta archive: %s", format)
-				}
-				return fmt.Errorf("invalid archive format: %s", format)
-			}
-		}
-		// Run handles meta archives before packageFormats, so it never reads
-		// the overrides: validating them would reject configs that release.
-		if !archive.Meta {
-			for _, over := range archive.FormatOverrides {
-				for _, format := range over.Formats {
-					if !validFormat(format, false) {
-						return fmt.Errorf("invalid archive format override: %s", format)
-					}
-				}
-			}
-		}
 		if archive.ID == "" {
 			archive.ID = "default"
 		}
@@ -130,6 +111,58 @@ func validFormat(format string, meta bool) bool {
 		return true
 	}
 	return !meta && (format == "binary" || format == "none")
+}
+
+// shadowed reports whether an earlier override with formats already covers
+// every platform this goos matches, which is when packageFormats stops before
+// reaching it.
+func shadowed(earlier []config.FormatOverride, goos string) bool {
+	for _, over := range earlier {
+		if over.Goos == "" || len(over.Formats) == 0 {
+			continue
+		}
+		if strings.HasPrefix(goos, over.Goos) {
+			return true
+		}
+	}
+	return false
+}
+
+// Validate reports archive formats the pipe cannot produce. It is meant for
+// `goreleaser check`: the formats are only fatal when the archive pipe runs,
+// so `build`, or a release that skips archiving, must not fail on them.
+func Validate(cfg config.Project) error {
+	for _, archive := range cfg.Archives {
+		for _, format := range archive.Formats {
+			if !validFormat(format, archive.Meta) {
+				if archive.Meta {
+					return fmt.Errorf("invalid archive format for meta archive: %s", format)
+				}
+				return fmt.Errorf("invalid archive format: %s", format)
+			}
+		}
+		// Run handles meta archives before packageFormats, so it never reads
+		// the overrides: a config that releases must pass check too.
+		if archive.Meta {
+			continue
+		}
+		for i, over := range archive.FormatOverrides {
+			// packageFormats ignores these, so their formats never reach the
+			// archive constructor and must not fail check either.
+			if over.Goos == "" || len(over.Formats) == 0 {
+				continue
+			}
+			if shadowed(archive.FormatOverrides[:i], over.Goos) {
+				continue
+			}
+			for _, format := range over.Formats {
+				if !validFormat(format, false) {
+					return fmt.Errorf("invalid archive format override: %s", format)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // Run the pipe.

@@ -1,0 +1,10 @@
+builds:
+- binary: fake
+  goos:
+    - linux
+  goarch:
+    - amd64
+archives:
+- formats: [tar]
+checksum:
+  algorithm: sha2569

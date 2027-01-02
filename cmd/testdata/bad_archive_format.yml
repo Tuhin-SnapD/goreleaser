@@ -1,0 +1,8 @@
+builds:
+- binary: fake
+  goos:
+    - linux
+  goarch:
+    - amd64
+archives:
+- formats: [tar.bogus]
